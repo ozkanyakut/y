@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>İplik İzlenebilirlik</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">ÜRETİM, KALİTE VE LOT TAKİBİ</p>
+        <h1>İplik İzlenebilirlik</h1>
+      </div>
+      <div class="top-actions">
+        <span class="pilot-badge">TEST ORTAMI</span>
+        <button class="button secondary" id="refreshButton">Verileri yenile</button>
+      </div>
+    </header>
+
+    <main class="shell">
+      <nav class="navigation" aria-label="Uygulama bölümleri">
+        <button class="nav-item active" data-view="dashboard">Genel Bakış</button>
+        <button class="nav-item" data-view="workorders">İş Emirleri</button>
+        <button class="nav-item" data-view="production">Takım ve Bobin</button>
+        <button class="nav-item" data-view="teamProgress">Takım Durum Raporu</button>
+        <button class="nav-item" data-view="stockReport">Stok Hareket Raporu</button>
+        <button class="nav-item" data-view="qualityReport">Kalite Raporu</button>
+        <button class="nav-item" data-view="quality">Kalite</button>
+        <button class="nav-item" data-view="cartons">Kolileme</button>
+        <button class="nav-item" data-view="inventory">Stok ve Depo</button>
+        <button class="nav-item" data-view="shipping">Sipariş ve Sevkiyat</button>
+        <button class="nav-item" data-view="stockDefinitions">Stok Tanımları</button>
+        <button class="nav-item" data-view="recipeDefinitions">Reçeteler</button>
+        <button class="nav-item" data-view="definitions">Hata Kodları</button>
+      </nav>
+
+      <section class="content">
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+        <section id="dashboard" class="view active">
+          <div class="view-heading">
+            <div><p class="eyebrow">OPERASYON ÖZETİ</p><h2>Güncel durum</h2></div>
+            <p>Lot, bobin ve koli zinciri tek yerde izlenir.</p>
+          </div>
+          <div id="summaryCards" class="metric-grid"></div>
+          <div class="grid two-columns">
+            <article class="panel">
+              <h3>Çalışma sırası</h3>
+              <ol class="timeline">
+                <li>Hammadde/ambalaj kabulünü ve lotunu kaydedin.</li>
+                <li>Reçeteye göre iş emri ve hammadde talebi oluşturun.</li>
+                <li>Depodan işletme deposuna transfer edin.</li>
+                <li>Takım oluşturup 144 bobin etiketini yazdırın.</li>
+                <li>Çorap örme gerekiyorsa kaydedin, ardından tefrik yapın.</li>
+                <li>Uygun bobinleri koliye koyup tartın ve kapatın.</li>
+                <li>Satış siparişine koli barkodlarıyla sevk edin.</li>
+              </ol>
+            </article>
+            <article class="panel muted-panel">
+              <h3>İzlenebilirlik kuralı</h3>
+              <p>Bir koli yalnızca <strong>tek stok kodu, tek mamul lotu ve tek kalite sınıfı</strong> içerir. Stok ve sevkiyat koli bazındadır; bobin bazında yalnızca üretim ve kalite geçmişi tutulur.</p>
+              <p class="note">Örnek başlangıç verileri yalnızca test içindir; gerçek kartlar ve lotlar tanımlardan eklenebilir.</p>
+            </article>
+          </div>
+        </section>
+
+        <section id="workorders" class="view">
+          <div class="view-heading"><div><p class="eyebrow">PLANLAMA VE HAMMADDE</p><h2>İş emirleri</h2></div><p>Her iş emri tek makine, tek mamul lotu ve seçilmiş hammadde lotlarıyla açılır.</p></div>
+          <div class="grid two-columns">
+            <form class="panel form-panel" id="workOrderForm">
+              <h3>Yeni iş emri</h3>
+              <label>Mamul stok kartı<select id="woProduct" required></select></label>
+              <label>Makine kodu<input id="woMachine" placeholder="Örn. M-01" required /></label>
+              <label>Planlanan miktar (kg)<input id="woQuantity" type="number" min="0.001" step="0.001" required /></label>
+              <div id="materialAllocations" class="allocation-box"></div>
+              <label>İş emrini açan<input id="woActor" value="Üretim Şefi" /></label>
+              <button class="button" type="submit">İş emri ve talep oluştur</button>
+            </form>
+            <article class="panel">
+              <h3>Hammadde transferi / iade</h3>
+              <p class="note">Ambalaj miktarı nedeniyle fazla transfer yapılabilir. Tüketim, ilk mamul tartımında reçeteye göre oluşur.</p>
+              <label>İş emri<select id="transferWorkOrder"></select></label>
+              <label>Hammadde satırı<select id="transferMaterial"></select></label>
+              <label>Miktar (kg)<input id="transferQuantity" type="number" min="0.001" step="0.001" /></label>
+              <div class="button-row"><button class="button" id="transferOutButton" type="button">İşletme deposuna transfer</button><button class="button secondary" id="transferReturnButton" type="button">Depoya iade</button></div>
+              <div id="transferDetail" class="detail-box"></div>
+            </article>
+          </div>
+          <article class="panel"><h3>Açık iş emirleri</h3><div id="workOrderList" class="record-list"></div></article>
+        </section>
+
+        <section id="production" class="view">
+          <div class="view-heading"><div><p class="eyebrow">144 POZİSYON</p><h2>Takım ve bobin etiketleri</h2></div><p>Her takım üretildiğinde 144 benzersiz bobin barkodu oluşturulur.</p></div>
+          <div class="grid two-columns">
+            <form class="panel form-panel" id="teamForm">
+              <h3>Takım oluştur</h3>
+              <label>İş emri<select id="teamWorkOrder" required></select></label>
+              <label>Takım numarası<input id="teamNumber" type="number" min="1" step="1" required /></label>
+              <button class="button" type="submit">144 bobin etiketi oluştur</button>
+              <p class="note">Etiketler yazdırıldıktan sonra bobinlere yapıştırılır. Her bir etikette takım ve pozisyon bilgisi yer alır.</p>
+            </form>
+            <article class="panel"><h3>Bobin barkodları / tekrar yazdırma</h3><p>İş emrini seçerek gerçek takım listesini yükleyin. Etiketleri aç bağlantısı tüm bobin barkodlarını tekrar gösterir.</p><button class="button secondary" id="loadTeamList" type="button">Seçilen iş emrinin takımlarını göster</button><div id="labelLinks" class="record-list compact"></div></article>
+          </div>
+        </section>
+
+        <section id="stockReport" class="view">
+          <div class="view-heading"><h2>Stok hareket raporu</h2></div>
+          <article class="panel table-panel" data-report="stock"></article>
+        </section>
+        <section id="qualityReport" class="view">
+          <div class="view-heading"><h2>Kalite raporu</h2></div>
+          <article class="panel table-panel" data-report="quality"></article>
+        </section>
+        <section id="teamProgress" class="view">
+          <div class="view-heading"><h2>Takım durum raporu</h2></div>
+          <article class="panel table-panel">
+            <label>İş emri / makine ara <input id="teamProgressFilter" type="search" /></label>
+            <button id="refreshTeamProgress" class="button secondary" type="button">Raporu yenile</button>
+            <p class="note">Her sütun takımın o aşamadaki bobin adedini gösterir.</p>
+            <div class="table-wrap"><table><thead><tr><th>İş emri</th><th>Makine</th><th>Takım</th><th>Toplam</th><th>Üretildi</th><th>Çorap örmede</th><th>Tefrik bekliyor</th><th>Paketleme bekliyor</th><th>Açık kolide</th><th>Paketlendi</th><th>Sevk edildi</th></tr></thead><tbody id="teamProgressRows"></tbody></table></div>
+          </article>
+        </section>
+        <section id="quality" class="view">
+          <form class="panel form-panel" id="qualityTransferForm">
+            <h3>Kaliteye transfer</h3>
+            <p class="note">Takım bazlı transfer için Takım ve Bobin ekranındaki Tefrike gönder düğmesini kullanın. Tekil transfer için aşağıya barkodları okutun. Transferden sonra tefrik kontrol sonucu ayrıca kaydedilir.</p>
+            <label>Bobin barkodları<textarea id="qualityTransferBarcodes" rows="3" placeholder="Her satıra bir bobin barkodu"></textarea></label>
+            <button class="button" type="submit" value="awaiting_tefrik">Bobinleri tefrike gönder</button>
+            <button class="button secondary" type="submit" value="sock_test">Bobinleri çorap örmeye gönder</button>
+          </form>
+          <div class="view-heading"><div><p class="eyebrow">KALİTE KARARI</p><h2>Çorap örme ve tefrik</h2></div><p>Çorap örme opsiyoneldir; koliye girişten önce tefrik sonucu zorunludur.</p></div>
+          <div class="grid two-columns">
+            <form class="panel form-panel" id="qualityForm">
+              <h3>Kalite seansı</h3>
+              <label>Aşama<select id="qualityStage"><option value="sock">Çorap örme</option><option value="sorting">Tefrik</option></select></label>
+              <div id="sockFields">
+                <label>Araba barkodu<input id="qualityCart" placeholder="ARABA-01" /></label>
+                <label>Standart bobin barkodu<input id="qualityStandard" placeholder="STD-..." /></label>
+                <label>Standart bobin sıra numarası<input id="qualityStandardSequence" type="number" min="1" step="1" placeholder="Örn. 8" /></label>
+              </div>
+              <label>Takım bazlı işlem (isteğe bağlı)<select id="qualityTeamWorkOrder"></select></label>
+              <label>Takım numarası<input id="qualityTeamNumber" type="number" min="1" step="1" placeholder="Tüm 144 bobine uygulanır" /></label>
+              <label>Takım sonucu<select id="qualityTeamResult"><option value="pass">Geçer / mevcut kaliteyi koru</option><option value="defect">Hatalı / ikinci kaliteye al</option></select></label>
+              <label id="qualityTeamDefectWrap">Takım hata kodu<select id="qualityTeamDefect"></select></label>
+              <h4>Bobin sonuçları</h4>
+              <div id="qualityResults"></div>
+              <button class="button secondary" id="addQualityBobbin" type="button">Bobin satırı ekle</button>
+              <label>İşlemi yapan<input id="qualityActor" value="Kalite" /></label>
+              <button class="button" type="submit">Kalite sonuçlarını kaydet</button>
+            </form>
+            <article class="panel">
+              <h3>Okutma mantığı</h3>
+              <p>Çorap örmede bobinler fiziksel diziliş sırasıyla okutulur. Sistem satır sırasını korur; standart bobin ayrı kaydedilir.</p>
+              <p>Tefrikte hatalı bobinler ikinci kaliteye ayrılır. Birinci ve ikinci kalite bobinler aynı koliye konulamaz.</p>
+              <h4>Aktif hata kodları</h4><div id="defectCodeList" class="chip-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <section id="cartons" class="view">
+          <div class="view-heading"><div><p class="eyebrow">PAKETLEME VE TARTIM</p><h2>Koli yönetimi</h2></div><p>Net kg ile mamul stoku oluşur; ambalaj tüketimi kaydedilir.</p></div>
+          <div class="grid three-columns">
+            <form class="panel form-panel" id="cartonForm">
+              <h3>Açık koli oluştur</h3>
+              <label>İş emri / mamul lotu<select id="cartonWorkOrder" required></select></label>
+              <label>Kalite sınıfı<select id="cartonGrade"><option value="first">Birinci kalite</option><option value="second">İkinci kalite</option></select></label>
+              <button class="button" type="submit">Koli barkodu oluştur</button>
+            </form>
+            <form class="panel form-panel" id="cartonBobbinForm">
+              <h3>Bobin ekle</h3>
+              <label>Açık koli<select id="openCarton" required></select></label>
+              <label>Bobin barkodları<textarea id="cartonBobbins" rows="5" placeholder="Her satıra bir bobin barkodu"></textarea></label>
+              <button class="button" type="submit">Bobinleri koliye ekle</button>
+            </form>
+            <form class="panel form-panel" id="closeCartonForm">
+              <h3>Koli kapat ve tart</h3>
+              <label>Açık koli<select id="closeCarton" required></select></label>
+              <label>Dara (kg)<input id="cartonTare" type="number" value="0" min="0" step="0.001" required /></label>
+              <label>Net (kg)<input id="cartonNet" type="number" min="0.001" step="0.001" required /></label>
+              <label>Brüt (kg)<input id="cartonGross" type="number" min="0.001" step="0.001" required /></label>
+              <button class="button" type="submit">Kapat, stoğa al ve etiketi aç</button>
+            </form>
+          </div>
+          <article class="panel"><h3>Koli geçmişi</h3><div id="cartonList" class="record-list"></div></article>
+        </section>
+
+        <section id="inventory" class="view">
+          <div class="view-heading"><div><p class="eyebrow">LOT VE DEPO</p><h2>Stok kabulü ve mevcutlar</h2></div><p>Hammadde tedarikçi lotuyla, mamul iş emri lotuyla izlenir.</p></div>
+          <div class="grid two-columns">
+            <form class="panel form-panel" id="receiptForm">
+              <h3>Satın alma kabulü</h3>
+              <label>Stok kartı<select id="receiptItem" required></select></label>
+              <label>Lot numarası<input id="receiptLot" required /></label>
+              <label>Tedarikçi lotu<input id="receiptSupplierLot" /></label>
+              <label>Miktar<input id="receiptQty" type="number" min="0.001" step="0.001" required /></label>
+              <label>Fiş numarası<input id="receiptNo" placeholder="SAT-..." /></label>
+              <button class="button" type="submit">Depoya kabul et</button>
+            </form>
+            <article class="panel muted-panel"><h3>Depo hareketi</h3><p>İş emri hammadde talebi açıldığında seçilen lotlara göre depo sorumlusu transfer yapar. Fazla transfer işletme deposunda görünür ve iş emri tamamlanınca iade edilir.</p><p>Ambalaj malzemeleri koli kapatma işleminde; koli bozulan eski ambalajlar ise ambalaj firesi olarak izlenir.</p></article>
+          </div>
+          <article class="panel table-panel"><h3>Mevcut stoklar</h3><div class="table-wrap"><table><thead><tr><th>Depo</th><th>Stok</th><th>Lot</th><th>Kalite</th><th class="right">Miktar</th><th>Birim</th></tr></thead><tbody id="stockTable"></tbody></table></div></article>
+        </section>
+
+        <section id="shipping" class="view">
+          <div class="view-heading"><div><p class="eyebrow">PAZARLAMA VE SEVKİYAT</p><h2>Sipariş ve sevk</h2></div><p>Sipariş satırındaki kalite sınıfı, okutulacak koliyle zorunlu olarak eşleşir.</p></div>
+          <div class="grid two-columns">
+            <form class="panel form-panel" id="orderForm">
+              <h3>Satış siparişi</h3>
+              <label>Müşteri<input id="orderCustomer" required /></label>
+              <label>Mamul<select id="orderProduct" required></select></label>
+              <label>Kalite sınıfı<select id="orderGrade"><option value="first">Birinci kalite</option><option value="second">İkinci kalite</option></select></label>
+              <label>Talep (kg)<input id="orderQty" type="number" min="0.001" step="0.001" required /></label>
+              <button class="button" type="submit">Sipariş aç</button>
+            </form>
+            <form class="panel form-panel" id="shipmentForm">
+              <h3>Koli okut ve sevk et</h3>
+              <label>Sipariş satırı<select id="shipmentLine" required></select></label>
+              <label>Koli barkodları<textarea id="shipmentCartons" rows="5" placeholder="Her satıra bir koli barkodu"></textarea></label>
+              <button class="button" type="submit">Sevkiyatı tamamla</button>
+            </form>
+          </div>
+          <article class="panel"><h3>Siparişler</h3><div id="orderList" class="record-list"></div></article>
+        </section>
+
+        <section id="stockDefinitions" class="view">
+          <div class="view-heading"><h2>Stok tanımları</h2></div>
+          <div class="grid two-columns">
+            <form class="panel form-panel" id="itemForm">
+              <h3 id="itemFormTitle">Yeni stok kartı</h3>
+              <label>Stok kodu<input id="itemSku" required placeholder="Örn. HAM-003" /></label>
+              <label>Ad<input id="itemName" required /></label>
+              <label>Tür<select id="itemCategory"><option value="raw_material">Hammadde</option><option value="packaging">Ambalaj</option><option value="finished_good">Mamul</option></select></label>
+              <label>Birim<input id="itemUom" value="kg" required /></label>
+              <div class="button-row"><button class="button" type="submit">Kaydet</button><button class="button secondary" id="newItem" type="button">Yeni kart</button></div>
+            </form>
+            <article class="panel"><h3>Stok kartları</h3><div class="table-wrap"><table><thead><tr><th>Kod</th><th>Ad</th><th>Tür</th><th>Birim</th></tr></thead><tbody id="itemList"></tbody></table></div></article>
+          </div>
+        </section>
+        <section id="definitions" class="view">
+          <div class="view-heading"><h2>Hata kodları</h2></div>
+          <div class="grid two-columns">
+            <form class="panel form-panel" id="defectForm">
+              <h3>Hata kodu ekle</h3>
+              <label>Kod<input id="defectCode" required placeholder="BOYA_FARKI" /></label>
+              <label>Açıklama<input id="defectName" required /></label>
+              <label>Aşama<select id="defectStage"><option value="sock">Çorap örme</option><option value="sorting">Tefrik</option><option value="both">Her ikisi</option></select></label>
+              <button class="button" type="submit">Hata kodu ekle</button>
+            </form>
+          </div>
+        </section>
+        <section id="recipeDefinitions" class="view">
+          <div class="view-heading"><h2>Reçeteler</h2></div>
+          <div class="grid two-columns">
+          <form class="panel form-panel" id="recipeForm">
+            <h3 id="recipeFormTitle">Yeni reçete / reçete sürümü</h3>
+            <label>Mamul stok kartı<select id="recipeProduct" required></select></label>
+            <label>Reçete sürümü<input id="recipeRevision" placeholder="Örn. R1 veya R2" required /></label>
+            <p class="note">1.000 gram mamul için gerekli ana iplikleri girin. Toplam 1.000 gram olmalıdır. Yeni sürüm öncekinin yerine aktif olur; mevcut iş emirlerinin reçetesi korunur.</p>
+            <div id="recipeLines"></div>
+            <div class="button-row"><button class="button secondary" id="addRecipeLine" type="button">Hammadde satırı ekle</button><button class="button" type="submit">Reçeteyi kaydet</button></div>
+            <p id="recipeTotal" role="status" class="note"></p>
+            <button class="button secondary" id="newRecipe" type="button">Yeni reçete</button>
+          </form>
+          <article class="panel"><h3>Tanımlı reçeteler</h3><div id="recipeList" class="record-list"></div></article>
+          </div>
+        </section>
+      </section>
+    </main>
+    <script src="/static/app.js?v=0.13"></script>
+  </body>
+</html>

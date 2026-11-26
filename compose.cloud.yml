@@ -1,0 +1,31 @@
+services:
+  app:
+    build: .
+    volumes:
+      - ./server-data:/var/lib/production-traceability
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/bootstrap', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+  gateway:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Alan adi gerekli}
+      APP_USER: ${APP_USER:?Kullanici adi gerekli}
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:?Parola ozeti gerekli}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  caddy_data:
+  caddy_config:

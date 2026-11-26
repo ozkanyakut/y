@@ -1,0 +1,1195 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Yarn Production Traceability Application)
+// ===============================================================
+//
+// Collection: authorizedUsers
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - enabled: bool (required) - Whether the user is authorized to access operational data
+//   - email: string (optional) - User email (PII - never listable or readable by other users)
+//   - role: string (optional) - User role label
+// Access: Client can only `get` their own doc; `list` and `write` are denied (Admin SDK / Console only).
+//
+// Collection: meta
+// Document ID: 'counters'
+// Fields:
+//   - seeded: bool (required) - Whether initial seed data has been loaded
+//   - items, warehouses, recipes, packaging_rules, stock_lots, stock_movements,
+//     work_orders, work_order_materials, teams, bobbins, defect_codes,
+//     quality_sessions, quality_results, cartons, sales_orders,
+//     sales_order_lines, shipment_lines, packaging_waste, partners,
+//     purchase_orders, purchase_order_lines, purchase_receipts,
+//     warehouse_transfers, sales_shipments: int >= 0 (optional/counters)
+//
+// Collection: warehouses
+// Document ID: {code}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - code: string 1..40 (required, immutable, must match document ID)
+//   - name: string 1..120 (required)
+//   - warehouse_type: 'raw' | 'production' | 'finished' (required)
+//   - active: int 0 | 1 (required)
+//
+// Collection: items
+// Document ID: {itemId}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - sku: string 1..64 (required, immutable)
+//   - name: string 1..160 (required)
+//   - category: 'raw_material' | 'packaging' | 'finished_good' (required)
+//   - uom: string 1..20 (required)
+//   - active: int 0 | 1 (required)
+//   - created_at: string 10..40 (required, immutable)
+//
+// Collection: recipes
+// Document ID: {recipeId}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - finished_item_id: int > 0 (required, immutable)
+//   - revision: string 1..40 (required)
+//   - active: int 0 | 1 (required)
+//   - lines: list size 1..50 (required)
+//   - created_at: string 10..40 (required, immutable)
+//
+// Collection: packaging_rules
+// Document ID: {ruleId}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - finished_item_id: int > 0 (required, immutable)
+//   - packaging_item_id: int > 0 (required, immutable)
+//   - consumption_basis: 'per_carton' | 'per_bobbin' (required)
+//   - quantity: number > 0 (required)
+//   - active: int 0 | 1 (required)
+//
+// Collection: stock_lots
+// Document ID: {lotKey}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - item_id: int > 0 (required, immutable)
+//   - lot_code: string 1..80 (required, immutable)
+//   - supplier_lot_code: string <= 80 | null (optional)
+//   - quality_grade: 'n/a' | 'first' | 'second' (required, immutable)
+//   - warehouse_id: int > 0 (required, immutable)
+//   - quantity: number >= 0 (required)
+//   - created_at: string 10..40 (required, immutable)
+//
+// Collection: stock_movements (IMMUTABLE LEDGER)
+// Document ID: {moveId}
+// Fields:
+//   - id: int > 0 (required)
+//   - stock_lot_id: int > 0 (required)
+//   - item_id: int > 0 (required)
+//   - sku: string 1..64 (required)
+//   - item_name: string 1..160 (required)
+//   - uom: string 1..20 (required)
+//   - lot_code: string 1..80 (required)
+//   - warehouse_id: int > 0 (required)
+//   - warehouse_name: string 1..120 (required)
+//   - quantity_delta: number (required)
+//   - movement_type: string 1..64 (required)
+//   - reference_type: string <= 64 | null (optional)
+//   - reference_id: int | string <= 80 | null (optional)
+//   - note: string <= 500 | null (optional)
+//   - actor: string 1..120 (required)
+//   - created_at: string 10..40 (required)
+//
+// Collection: work_orders
+// Document ID: {woId}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - number: string 1..64 (required, immutable)
+//   - product_item_id: int > 0 (required, immutable)
+//   - machine_code: string 1..40 (required)
+//   - planned_quantity_kg: number > 0 (required)
+//   - finished_lot_code: string 1..80 (required, immutable)
+//   - recipe_revision: string 1..40 (required, immutable)
+//   - recipe_snapshot: list <= 50 | map <= 20 | string <= 20000 (required, immutable)
+//   - status: 'planned' | 'released' | 'in_production' | 'quality' | 'completed' | 'closed' (required)
+//   - created_by: string 1..120 (required, immutable)
+//   - created_at: string 10..40 (required, immutable)
+//
+// Collection: work_order_materials
+// Document ID: {matId}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - work_order_id: int > 0 (required, immutable)
+//   - raw_item_id: int > 0 (required, immutable)
+//   - source_stock_lot_id: int > 0 | null (optional)
+//   - source_lot_key: string <= 120 | null (optional)
+//   - lot_code: string <= 80 | null (optional)
+//   - theoretical_qty: number >= 0 (required)
+//   - requested_qty: number >= 0 (required)
+//   - transferred_qty: number >= 0 (required)
+//   - returned_qty: number >= 0 (required)
+//   - consumed_qty: number >= 0 (required)
+//
+// Collection: teams
+// Document ID: {teamId}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - work_order_id: int > 0 (required, immutable)
+//   - team_number: int > 0 (required, immutable)
+//   - status: 'produced' | 'quality' | 'packed' | 'completed' (required)
+//   - created_at: string 10..40 (required, immutable)
+//
+// Collection: bobbins
+// Document ID: {barcode}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - barcode: string 1..80 (required, immutable, must match document ID)
+//   - work_order_id: int > 0 (required, immutable)
+//   - team_id: int > 0 (required, immutable)
+//   - position_number: int 1..144 (required, immutable)
+//   - product_item_id: int > 0 (required, immutable)
+//   - finished_lot_code: string 1..80 (required, immutable)
+//   - quality_grade: 'first' | 'second' (required)
+//   - status: 'produced' | 'sock_test' | 'awaiting_tefrik' | 'ready_to_pack' | 'packed' | 'shipped' (required)
+//   - output_accounted: int 0 | 1 (required)
+//   - carton_id: int > 0 | null (optional)
+//   - last_quality_grade: 'first' | 'second' | null (optional)
+//   - last_quality_stage: 'sock' | 'sorting' | null (optional)
+//   - last_quality_at: string 10..40 | null (optional)
+//   - created_at: string 10..40 (required, immutable)
+//
+// Collection: defect_codes
+// Document ID: {code}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - code: string 1..40 (required, immutable, must match document ID)
+//   - name: string 1..120 (required)
+//   - stage: 'sock' | 'sorting' | 'both' (required)
+//   - default_grade: 'first' | 'second' (required)
+//   - active: int 0 | 1 (required)
+//
+// Collection: quality_sessions
+// Document ID: {sessionId}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - code: string 1..64 (required, immutable)
+//   - stage: 'sock' | 'sorting' (required, immutable)
+//   - cart_code: string <= 64 | null (optional)
+//   - standard_bobbin_barcode: string <= 80 | null (optional)
+//   - standard_sequence_number: int > 0 | null (optional)
+//   - status: 'open' | 'completed' (required)
+//   - created_by: string 1..120 (required, immutable)
+//   - created_at: string 10..40 (required, immutable)
+//
+// Collection: quality_results (IMMUTABLE AUDIT LOG)
+// Document ID: {resId}
+// Fields:
+//   - id: int > 0 (required)
+//   - session_id: int > 0 (required)
+//   - session_code: string 1..64 (required)
+//   - stage: 'sock' | 'sorting' (required)
+//   - work_order_number: string 1..64 (required)
+//   - team_number: int > 0 (required)
+//   - bobbin_id: int > 0 (required)
+//   - barcode: string 1..80 (required)
+//   - cart_code: string <= 64 | null (optional)
+//   - standard_bobbin_barcode: string <= 80 | null (optional)
+//   - standard_sequence_number: int >= 0 | null (optional)
+//   - sequence_number: int >= 0 (required)
+//   - result: 'pass' | 'defect' (required)
+//   - defect_code_id: int > 0 | null (optional)
+//   - defect_code: string <= 40 | null (optional)
+//   - defect_name: string <= 120 | null (optional)
+//   - note: string <= 500 | null (optional)
+//   - previous_grade: 'first' | 'second' (required)
+//   - resulting_grade: 'first' | 'second' (required)
+//   - created_by: string 1..120 (required)
+//   - created_at: string 10..40 (required)
+//
+// Collection: cartons
+// Document ID: {barcode}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - barcode: string 1..80 (required, immutable, must match document ID)
+//   - product_item_id: int > 0 (required, immutable)
+//   - finished_lot_code: string 1..80 (required, immutable)
+//   - quality_grade: 'first' | 'second' (required)
+//   - warehouse_id: int > 0 (required)
+//   - net_weight_kg: number >= 0 | null (optional)
+//   - tare_weight_kg: number >= 0 | null (optional)
+//   - gross_weight_kg: number >= 0 | null (optional)
+//   - status: 'open' | 'closed' | 'cancelled' | 'reserved' | 'shipped' (required)
+//   - source_carton_id: int > 0 | null (optional)
+//   - bobbin_barcodes: list size <= 200 (required)
+//   - created_by: string 1..120 (required, immutable)
+//   - created_at: string 10..40 (required, immutable)
+//   - closed_at: string <= 40 | null (optional)
+//
+// Collection: packaging_waste (IMMUTABLE LOG)
+// Document ID: {wasteId}
+// Fields:
+//   - id: int > 0 (required)
+//   - carton_id: int > 0 (required)
+//   - stock_lot_id: int > 0 (required)
+//   - item_id: int > 0 (required)
+//   - quantity: number > 0 (required)
+//   - reason: string <= 500 | null (optional)
+//   - actor: string 1..120 (required)
+//   - created_at: string 10..40 (required)
+//
+// Collection: sales_orders
+// Document ID: {orderId}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - number: string 1..64 (required, immutable)
+//   - partner_id: int > 0 | null (optional)
+//   - partner_code: string <= 40 | null (optional)
+//   - customer_name: string 1..160 (required)
+//   - status: 'open' | 'reserved' | 'partially_shipped' | 'shipped' | 'cancelled' (required)
+//   - lines: list size 1..100 (required)
+//   - created_by: string 1..120 (required, immutable)
+//   - created_at: string 10..40 (required, immutable)
+//
+// Collection: shipment_lines (IMMUTABLE LOG)
+// Document ID: {shipId}
+// Fields:
+//   - id: int > 0 (required)
+//   - sales_order_line_id: int > 0 (required)
+//   - carton_id: int > 0 (required)
+//   - carton_barcode: string 1..80 (required)
+//   - shipped_kg: number > 0 (required)
+//   - actor: string 1..120 (required)
+//   - shipped_at: string 10..40 (required)
+//
+// Collection: partners
+// Document ID: {partnerId}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - code: string 1..40 (required, immutable)
+//   - name: string 1..160 (required)
+//   - partner_type: 'customer' | 'supplier' | 'both' (required)
+//   - tax_number: string <= 40 | null (optional)
+//   - phone: string <= 40 | null (optional)
+//   - active: int 0 | 1 (required)
+//   - created_at: string 10..40 (required, immutable)
+//
+// Collection: purchase_orders
+// Document ID: {poId}
+// Fields:
+//   - id: int > 0 (required, immutable)
+//   - number: string 1..64 (required, immutable)
+//   - partner_id: int > 0 (required, immutable)
+//   - partner_code: string 1..40 (required)
+//   - partner_name: string 1..160 (required)
+//   - status: 'open' | 'partially_received' | 'received' | 'cancelled' (required)
+//   - note: string <= 500 | null (optional)
+//   - lines: list size 1..100 (required)
+//   - created_by: string 1..120 (required, immutable)
+//   - created_at: string 10..40 (required, immutable)
+//
+// Collection: purchase_receipts (IMMUTABLE VOUCHER LEDGER)
+// Document ID: {receiptId}
+// Fields:
+//   - id: int > 0 (required)
+//   - receipt_no: string 1..64 (required)
+//   - partner_id: int > 0 (required)
+//   - partner_code: string 1..40 (required)
+//   - partner_name: string 1..160 (required)
+//   - purchase_order_id: int > 0 | null (optional)
+//   - purchase_order_number: string <= 64 | null (optional)
+//   - purchase_order_line_id: int > 0 | null (optional)
+//   - item_id: int > 0 (required)
+//   - sku: string 1..64 (required)
+//   - item_name: string 1..160 (required)
+//   - uom: string 1..20 (required)
+//   - lot_code: string 1..80 (required)
+//   - supplier_lot_code: string <= 80 | null (optional)
+//   - warehouse_id: int > 0 (required)
+//   - warehouse_code: string 1..40 (required)
+//   - quantity: number > 0 (required)
+//   - note: string <= 500 | null (optional)
+//   - actor: string 1..120 (required)
+//   - created_at: string 10..40 (required)
+//
+// Collection: warehouse_transfers (IMMUTABLE VOUCHER LEDGER)
+// Document ID: {transferId}
+// Fields:
+//   - id: int > 0 (required)
+//   - transfer_no: string 1..64 (required)
+//   - work_order_id: int > 0 (required)
+//   - work_order_number: string 1..64 (required)
+//   - work_order_material_id: int > 0 (required)
+//   - item_id: int > 0 (required)
+//   - sku: string 1..64 (required)
+//   - item_name: string 1..160 (required)
+//   - lot_code: string 1..80 (required)
+//   - direction: 'to_production' | 'return' (required)
+//   - from_warehouse_id: int > 0 (required)
+//   - from_warehouse_code: string 1..40 (required)
+//   - to_warehouse_id: int > 0 (required)
+//   - to_warehouse_code: string 1..40 (required)
+//   - quantity: number > 0 (required)
+//   - actor: string 1..120 (required)
+//   - created_at: string 10..40 (required)
+//
+// Collection: sales_shipments (IMMUTABLE VOUCHER LEDGER)
+// Document ID: {shipmentId}
+// Fields:
+//   - id: int > 0 (required)
+//   - shipment_no: string 1..64 (required)
+//   - partner_id: int > 0 | null (optional)
+//   - partner_code: string <= 40 | null (optional)
+//   - customer_name: string 1..160 (required)
+//   - sales_order_id: int > 0 (required)
+//   - sales_order_number: string 1..64 (required)
+//   - sales_order_line_id: int > 0 (required)
+//   - total_kg: number > 0 (required)
+//   - carton_count: int > 0 (required)
+//   - carton_barcodes: list size 1..200 (required)
+//   - actor: string 1..120 (required)
+//   - shipped_at: string 10..40 (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Authentication & Authorization Helpers
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAuthorized() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/authorizedUsers/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/authorizedUsers/$(request.auth.uid)).data.enabled == true;
+    }
+
+    // ===============================================================
+    // Generic Field & Type Validation Helpers
+    // ===============================================================
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isValidTimestampString(val) {
+      return val is string && val.size() >= 10 && val.size() <= 40;
+    }
+
+    function isPositiveInt(val) {
+      return val is int && val > 0;
+    }
+
+    function isNonNegInt(val) {
+      return val is int && val >= 0;
+    }
+
+    function isPositiveNumber(val) {
+      return val is number && val > 0;
+    }
+
+    function isNonNegNumber(val) {
+      return val is number && val >= 0;
+    }
+
+    function isActiveFlag(val) {
+      return val is int && (val == 0 || val == 1);
+    }
+
+    function isNullableString(data, field, maxLen) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isNullableEnum(data, field, allowedValues) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is string && data[field] in allowedValues);
+    }
+
+    function isNullableTimestampString(data, field) {
+      return !(field in data) || data[field] == null ||
+        isValidTimestampString(data[field]);
+    }
+
+    function isNullablePositiveInt(data, field) {
+      return !(field in data) || data[field] == null || isPositiveInt(data[field]);
+    }
+
+    function isNullableNonNegInt(data, field) {
+      return !(field in data) || data[field] == null || isNonNegInt(data[field]);
+    }
+
+    function isOptionalNonNegInt(data, field) {
+      return !(field in data) || isNonNegInt(data[field]);
+    }
+
+    function isNullableNonNegNumber(data, field) {
+      return !(field in data) || data[field] == null || isNonNegNumber(data[field]);
+    }
+
+    function isNullableReferenceId(data, field) {
+      return !(field in data) || data[field] == null ||
+        data[field] is int ||
+        (data[field] is string && data[field].size() <= 80);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidCounters(data) {
+      let allowedKeys = [
+        'seeded', 'items', 'warehouses', 'recipes', 'packaging_rules',
+        'stock_lots', 'stock_movements', 'work_orders', 'work_order_materials',
+        'teams', 'bobbins', 'defect_codes', 'quality_sessions', 'quality_results',
+        'cartons', 'sales_orders', 'sales_order_lines', 'shipment_lines',
+        'packaging_waste', 'partners', 'purchase_orders', 'purchase_order_lines',
+        'purchase_receipts', 'warehouse_transfers', 'sales_shipments'
+      ];
+      return hasRequiredFields(['seeded']) &&
+        hasOnlyAllowedFields(allowedKeys) &&
+        data.seeded is bool &&
+        isOptionalNonNegInt(data, 'items') &&
+        isOptionalNonNegInt(data, 'warehouses') &&
+        isOptionalNonNegInt(data, 'recipes') &&
+        isOptionalNonNegInt(data, 'packaging_rules') &&
+        isOptionalNonNegInt(data, 'stock_lots') &&
+        isOptionalNonNegInt(data, 'stock_movements') &&
+        isOptionalNonNegInt(data, 'work_orders') &&
+        isOptionalNonNegInt(data, 'work_order_materials') &&
+        isOptionalNonNegInt(data, 'teams') &&
+        isOptionalNonNegInt(data, 'bobbins') &&
+        isOptionalNonNegInt(data, 'defect_codes') &&
+        isOptionalNonNegInt(data, 'quality_sessions') &&
+        isOptionalNonNegInt(data, 'quality_results') &&
+        isOptionalNonNegInt(data, 'cartons') &&
+        isOptionalNonNegInt(data, 'sales_orders') &&
+        isOptionalNonNegInt(data, 'sales_order_lines') &&
+        isOptionalNonNegInt(data, 'shipment_lines') &&
+        isOptionalNonNegInt(data, 'packaging_waste') &&
+        isOptionalNonNegInt(data, 'partners') &&
+        isOptionalNonNegInt(data, 'purchase_orders') &&
+        isOptionalNonNegInt(data, 'purchase_order_lines') &&
+        isOptionalNonNegInt(data, 'purchase_receipts') &&
+        isOptionalNonNegInt(data, 'warehouse_transfers') &&
+        isOptionalNonNegInt(data, 'sales_shipments');
+    }
+
+    function isValidWarehouse(data, code) {
+      let fields = ['id', 'code', 'name', 'warehouse_type', 'active'];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.code, 40) &&
+        data.code == code &&
+        isNonEmptyString(data.name, 120) &&
+        data.warehouse_type in ['raw', 'production', 'finished'] &&
+        isActiveFlag(data.active);
+    }
+
+    function isValidItem(data) {
+      let fields = ['id', 'sku', 'name', 'category', 'uom', 'active', 'created_at'];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.sku, 64) &&
+        isNonEmptyString(data.name, 160) &&
+        data.category in ['raw_material', 'packaging', 'finished_good'] &&
+        isNonEmptyString(data.uom, 20) &&
+        isActiveFlag(data.active) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidRecipe(data) {
+      let fields = ['id', 'finished_item_id', 'revision', 'active', 'lines', 'created_at'];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        isPositiveInt(data.id) &&
+        isPositiveInt(data.finished_item_id) &&
+        isNonEmptyString(data.revision, 40) &&
+        isActiveFlag(data.active) &&
+        data.lines is list && data.lines.size() > 0 && data.lines.size() <= 50 &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidPackagingRule(data) {
+      let fields = ['id', 'finished_item_id', 'packaging_item_id', 'consumption_basis', 'quantity', 'active'];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        isPositiveInt(data.id) &&
+        isPositiveInt(data.finished_item_id) &&
+        isPositiveInt(data.packaging_item_id) &&
+        data.consumption_basis in ['per_carton', 'per_bobbin'] &&
+        isPositiveNumber(data.quantity) &&
+        isActiveFlag(data.active);
+    }
+
+    function isValidStockLot(data) {
+      let requiredFields = ['id', 'item_id', 'lot_code', 'quality_grade', 'warehouse_id', 'quantity', 'created_at'];
+      let allowedFields = ['id', 'item_id', 'lot_code', 'supplier_lot_code', 'quality_grade', 'warehouse_id', 'quantity', 'created_at'];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isPositiveInt(data.item_id) &&
+        isNonEmptyString(data.lot_code, 80) &&
+        isNullableString(data, 'supplier_lot_code', 80) &&
+        data.quality_grade in ['n/a', 'first', 'second'] &&
+        isPositiveInt(data.warehouse_id) &&
+        isNonNegNumber(data.quantity) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidStockMovement(data) {
+      let requiredFields = [
+        'id', 'stock_lot_id', 'item_id', 'sku', 'item_name', 'uom',
+        'lot_code', 'warehouse_id', 'warehouse_name', 'quantity_delta',
+        'movement_type', 'actor', 'created_at'
+      ];
+      let allowedFields = [
+        'id', 'stock_lot_id', 'item_id', 'sku', 'item_name', 'uom',
+        'lot_code', 'warehouse_id', 'warehouse_name', 'quantity_delta',
+        'movement_type', 'reference_type', 'reference_id', 'note',
+        'actor', 'created_at'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isPositiveInt(data.stock_lot_id) &&
+        isPositiveInt(data.item_id) &&
+        isNonEmptyString(data.sku, 64) &&
+        isNonEmptyString(data.item_name, 160) &&
+        isNonEmptyString(data.uom, 20) &&
+        isNonEmptyString(data.lot_code, 80) &&
+        isPositiveInt(data.warehouse_id) &&
+        isNonEmptyString(data.warehouse_name, 120) &&
+        data.quantity_delta is number &&
+        isNonEmptyString(data.movement_type, 64) &&
+        isNullableString(data, 'reference_type', 64) &&
+        isNullableReferenceId(data, 'reference_id') &&
+        isNullableString(data, 'note', 500) &&
+        isNonEmptyString(data.actor, 120) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidWorkOrder(data) {
+      let fields = [
+        'id', 'number', 'product_item_id', 'machine_code',
+        'planned_quantity_kg', 'finished_lot_code', 'recipe_revision',
+        'recipe_snapshot', 'status', 'created_by', 'created_at'
+      ];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.number, 64) &&
+        isPositiveInt(data.product_item_id) &&
+        isNonEmptyString(data.machine_code, 40) &&
+        isPositiveNumber(data.planned_quantity_kg) &&
+        isNonEmptyString(data.finished_lot_code, 80) &&
+        isNonEmptyString(data.recipe_revision, 40) &&
+        (
+          (data.recipe_snapshot is list && data.recipe_snapshot.size() <= 50) ||
+          (data.recipe_snapshot is map && data.recipe_snapshot.size() <= 20) ||
+          (data.recipe_snapshot is string && data.recipe_snapshot.size() <= 20000)
+        ) &&
+        data.status in ['planned', 'released', 'in_production', 'quality', 'completed', 'closed'] &&
+        isNonEmptyString(data.created_by, 120) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidWorkOrderMaterial(data) {
+      let requiredFields = [
+        'id', 'work_order_id', 'raw_item_id',
+        'theoretical_qty', 'requested_qty', 'transferred_qty',
+        'returned_qty', 'consumed_qty'
+      ];
+      let allowedFields = [
+        'id', 'work_order_id', 'raw_item_id',
+        'source_stock_lot_id', 'source_lot_key', 'lot_code',
+        'theoretical_qty', 'requested_qty', 'transferred_qty',
+        'returned_qty', 'consumed_qty'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isPositiveInt(data.work_order_id) &&
+        isPositiveInt(data.raw_item_id) &&
+        isNullablePositiveInt(data, 'source_stock_lot_id') &&
+        isNullableString(data, 'source_lot_key', 120) &&
+        isNullableString(data, 'lot_code', 80) &&
+        isNonNegNumber(data.theoretical_qty) &&
+        isNonNegNumber(data.requested_qty) &&
+        isNonNegNumber(data.transferred_qty) &&
+        isNonNegNumber(data.returned_qty) &&
+        isNonNegNumber(data.consumed_qty);
+    }
+
+    function isValidTeam(data) {
+      let fields = ['id', 'work_order_id', 'team_number', 'status', 'created_at'];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        isPositiveInt(data.id) &&
+        isPositiveInt(data.work_order_id) &&
+        isPositiveInt(data.team_number) &&
+        data.status in ['produced', 'quality', 'packed', 'completed'] &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidBobbin(data, barcode) {
+      let requiredFields = [
+        'id', 'barcode', 'work_order_id', 'team_id', 'position_number',
+        'product_item_id', 'finished_lot_code', 'quality_grade',
+        'status', 'output_accounted', 'created_at'
+      ];
+      let allowedFields = [
+        'id', 'barcode', 'work_order_id', 'team_id', 'position_number',
+        'product_item_id', 'finished_lot_code', 'quality_grade',
+        'status', 'output_accounted', 'carton_id',
+        'last_quality_grade', 'last_quality_stage', 'last_quality_at',
+        'created_at'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.barcode, 80) &&
+        data.barcode == barcode &&
+        isPositiveInt(data.work_order_id) &&
+        isPositiveInt(data.team_id) &&
+        data.position_number is int && data.position_number >= 1 && data.position_number <= 144 &&
+        isPositiveInt(data.product_item_id) &&
+        isNonEmptyString(data.finished_lot_code, 80) &&
+        data.quality_grade in ['first', 'second'] &&
+        data.status in ['produced', 'sock_test', 'awaiting_tefrik', 'ready_to_pack', 'packed', 'shipped'] &&
+        isActiveFlag(data.output_accounted) &&
+        isNullablePositiveInt(data, 'carton_id') &&
+        isNullableEnum(data, 'last_quality_grade', ['first', 'second']) &&
+        isNullableEnum(data, 'last_quality_stage', ['sock', 'sorting']) &&
+        isNullableTimestampString(data, 'last_quality_at') &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidDefectCode(data, code) {
+      let fields = ['id', 'code', 'name', 'stage', 'default_grade', 'active'];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.code, 40) &&
+        data.code == code &&
+        isNonEmptyString(data.name, 120) &&
+        data.stage in ['sock', 'sorting', 'both'] &&
+        data.default_grade in ['first', 'second'] &&
+        isActiveFlag(data.active);
+    }
+
+    function isValidQualitySession(data) {
+      let requiredFields = ['id', 'code', 'stage', 'status', 'created_by', 'created_at'];
+      let allowedFields = [
+        'id', 'code', 'stage', 'cart_code', 'standard_bobbin_barcode',
+        'standard_sequence_number', 'status', 'created_by', 'created_at'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.code, 64) &&
+        data.stage in ['sock', 'sorting'] &&
+        isNullableString(data, 'cart_code', 64) &&
+        isNullableString(data, 'standard_bobbin_barcode', 80) &&
+        isNullablePositiveInt(data, 'standard_sequence_number') &&
+        data.status in ['open', 'completed'] &&
+        isNonEmptyString(data.created_by, 120) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidQualityResult(data) {
+      let requiredFields = [
+        'id', 'session_id', 'session_code', 'stage', 'work_order_number',
+        'team_number', 'bobbin_id', 'barcode', 'sequence_number',
+        'result', 'previous_grade', 'resulting_grade', 'created_by', 'created_at'
+      ];
+      let allowedFields = [
+        'id', 'session_id', 'session_code', 'stage', 'work_order_number',
+        'team_number', 'bobbin_id', 'barcode', 'cart_code',
+        'standard_bobbin_barcode', 'standard_sequence_number', 'sequence_number',
+        'result', 'defect_code_id', 'defect_code', 'defect_name', 'note',
+        'previous_grade', 'resulting_grade', 'created_by', 'created_at'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isPositiveInt(data.session_id) &&
+        isNonEmptyString(data.session_code, 64) &&
+        data.stage in ['sock', 'sorting'] &&
+        isNonEmptyString(data.work_order_number, 64) &&
+        isPositiveInt(data.team_number) &&
+        isPositiveInt(data.bobbin_id) &&
+        isNonEmptyString(data.barcode, 80) &&
+        isNullableString(data, 'cart_code', 64) &&
+        isNullableString(data, 'standard_bobbin_barcode', 80) &&
+        isNullableNonNegInt(data, 'standard_sequence_number') &&
+        isNonNegInt(data.sequence_number) &&
+        data.result in ['pass', 'defect'] &&
+        isNullablePositiveInt(data, 'defect_code_id') &&
+        isNullableString(data, 'defect_code', 40) &&
+        isNullableString(data, 'defect_name', 120) &&
+        isNullableString(data, 'note', 500) &&
+        data.previous_grade in ['first', 'second'] &&
+        data.resulting_grade in ['first', 'second'] &&
+        isNonEmptyString(data.created_by, 120) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidCarton(data, barcode) {
+      let requiredFields = [
+        'id', 'barcode', 'product_item_id', 'finished_lot_code',
+        'quality_grade', 'warehouse_id', 'status', 'bobbin_barcodes',
+        'created_by', 'created_at'
+      ];
+      let allowedFields = [
+        'id', 'barcode', 'product_item_id', 'finished_lot_code',
+        'quality_grade', 'warehouse_id', 'net_weight_kg', 'tare_weight_kg',
+        'gross_weight_kg', 'status', 'source_carton_id', 'bobbin_barcodes',
+        'created_by', 'created_at', 'closed_at'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.barcode, 80) &&
+        data.barcode == barcode &&
+        isPositiveInt(data.product_item_id) &&
+        isNonEmptyString(data.finished_lot_code, 80) &&
+        data.quality_grade in ['first', 'second'] &&
+        isPositiveInt(data.warehouse_id) &&
+        isNullableNonNegNumber(data, 'net_weight_kg') &&
+        isNullableNonNegNumber(data, 'tare_weight_kg') &&
+        isNullableNonNegNumber(data, 'gross_weight_kg') &&
+        data.status in ['open', 'closed', 'cancelled', 'reserved', 'shipped'] &&
+        isNullablePositiveInt(data, 'source_carton_id') &&
+        data.bobbin_barcodes is list && data.bobbin_barcodes.size() <= 200 &&
+        isNonEmptyString(data.created_by, 120) &&
+        isValidTimestampString(data.created_at) &&
+        isNullableString(data, 'closed_at', 40);
+    }
+
+    function isValidPackagingWaste(data) {
+      let requiredFields = ['id', 'carton_id', 'stock_lot_id', 'item_id', 'quantity', 'actor', 'created_at'];
+      let allowedFields = ['id', 'carton_id', 'stock_lot_id', 'item_id', 'quantity', 'reason', 'actor', 'created_at'];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isPositiveInt(data.carton_id) &&
+        isPositiveInt(data.stock_lot_id) &&
+        isPositiveInt(data.item_id) &&
+        isPositiveNumber(data.quantity) &&
+        isNullableString(data, 'reason', 500) &&
+        isNonEmptyString(data.actor, 120) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidSalesOrder(data) {
+      let requiredFields = ['id', 'number', 'customer_name', 'status', 'lines', 'created_by', 'created_at'];
+      let allowedFields = [
+        'id', 'number', 'partner_id', 'partner_code', 'customer_name',
+        'status', 'lines', 'created_by', 'created_at'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.number, 64) &&
+        isNullablePositiveInt(data, 'partner_id') &&
+        isNullableString(data, 'partner_code', 40) &&
+        isNonEmptyString(data.customer_name, 160) &&
+        data.status in ['open', 'reserved', 'partially_shipped', 'shipped', 'cancelled'] &&
+        data.lines is list && data.lines.size() > 0 && data.lines.size() <= 100 &&
+        isNonEmptyString(data.created_by, 120) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidShipmentLine(data) {
+      let fields = ['id', 'sales_order_line_id', 'carton_id', 'carton_barcode', 'shipped_kg', 'actor', 'shipped_at'];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        isPositiveInt(data.id) &&
+        isPositiveInt(data.sales_order_line_id) &&
+        isPositiveInt(data.carton_id) &&
+        isNonEmptyString(data.carton_barcode, 80) &&
+        isPositiveNumber(data.shipped_kg) &&
+        isNonEmptyString(data.actor, 120) &&
+        isValidTimestampString(data.shipped_at);
+    }
+
+    function isValidPartner(data) {
+      let requiredFields = ['id', 'code', 'name', 'partner_type', 'active', 'created_at'];
+      let allowedFields = ['id', 'code', 'name', 'partner_type', 'tax_number', 'phone', 'active', 'created_at'];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.code, 40) &&
+        isNonEmptyString(data.name, 160) &&
+        data.partner_type in ['customer', 'supplier', 'both'] &&
+        isNullableString(data, 'tax_number', 40) &&
+        isNullableString(data, 'phone', 40) &&
+        isActiveFlag(data.active) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidPurchaseOrder(data) {
+      let requiredFields = [
+        'id', 'number', 'partner_id', 'partner_code', 'partner_name',
+        'status', 'lines', 'created_by', 'created_at'
+      ];
+      let allowedFields = [
+        'id', 'number', 'partner_id', 'partner_code', 'partner_name',
+        'status', 'note', 'lines', 'created_by', 'created_at'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.number, 64) &&
+        isPositiveInt(data.partner_id) &&
+        isNonEmptyString(data.partner_code, 40) &&
+        isNonEmptyString(data.partner_name, 160) &&
+        data.status in ['open', 'partially_received', 'received', 'cancelled'] &&
+        isNullableString(data, 'note', 500) &&
+        data.lines is list && data.lines.size() > 0 && data.lines.size() <= 100 &&
+        isNonEmptyString(data.created_by, 120) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidPurchaseReceipt(data) {
+      let requiredFields = [
+        'id', 'receipt_no', 'partner_id', 'partner_code', 'partner_name',
+        'item_id', 'sku', 'item_name', 'uom', 'lot_code',
+        'warehouse_id', 'warehouse_code', 'quantity', 'actor', 'created_at'
+      ];
+      let allowedFields = [
+        'id', 'receipt_no', 'partner_id', 'partner_code', 'partner_name',
+        'purchase_order_id', 'purchase_order_number', 'purchase_order_line_id',
+        'item_id', 'sku', 'item_name', 'uom', 'lot_code', 'supplier_lot_code',
+        'warehouse_id', 'warehouse_code', 'quantity', 'note', 'actor', 'created_at'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.receipt_no, 64) &&
+        isPositiveInt(data.partner_id) &&
+        isNonEmptyString(data.partner_code, 40) &&
+        isNonEmptyString(data.partner_name, 160) &&
+        isNullablePositiveInt(data, 'purchase_order_id') &&
+        isNullableString(data, 'purchase_order_number', 64) &&
+        isNullablePositiveInt(data, 'purchase_order_line_id') &&
+        isPositiveInt(data.item_id) &&
+        isNonEmptyString(data.sku, 64) &&
+        isNonEmptyString(data.item_name, 160) &&
+        isNonEmptyString(data.uom, 20) &&
+        isNonEmptyString(data.lot_code, 80) &&
+        isNullableString(data, 'supplier_lot_code', 80) &&
+        isPositiveInt(data.warehouse_id) &&
+        isNonEmptyString(data.warehouse_code, 40) &&
+        isPositiveNumber(data.quantity) &&
+        isNullableString(data, 'note', 500) &&
+        isNonEmptyString(data.actor, 120) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidWarehouseTransfer(data) {
+      let fields = [
+        'id', 'transfer_no', 'work_order_id', 'work_order_number',
+        'work_order_material_id', 'item_id', 'sku', 'item_name', 'lot_code',
+        'direction', 'from_warehouse_id', 'from_warehouse_code',
+        'to_warehouse_id', 'to_warehouse_code', 'quantity', 'actor', 'created_at'
+      ];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.transfer_no, 64) &&
+        isPositiveInt(data.work_order_id) &&
+        isNonEmptyString(data.work_order_number, 64) &&
+        isPositiveInt(data.work_order_material_id) &&
+        isPositiveInt(data.item_id) &&
+        isNonEmptyString(data.sku, 64) &&
+        isNonEmptyString(data.item_name, 160) &&
+        isNonEmptyString(data.lot_code, 80) &&
+        data.direction in ['to_production', 'return'] &&
+        isPositiveInt(data.from_warehouse_id) &&
+        isNonEmptyString(data.from_warehouse_code, 40) &&
+        isPositiveInt(data.to_warehouse_id) &&
+        isNonEmptyString(data.to_warehouse_code, 40) &&
+        isPositiveNumber(data.quantity) &&
+        isNonEmptyString(data.actor, 120) &&
+        isValidTimestampString(data.created_at);
+    }
+
+    function isValidSalesShipment(data) {
+      let requiredFields = [
+        'id', 'shipment_no', 'customer_name', 'sales_order_id',
+        'sales_order_number', 'sales_order_line_id', 'total_kg',
+        'carton_count', 'carton_barcodes', 'actor', 'shipped_at'
+      ];
+      let allowedFields = [
+        'id', 'shipment_no', 'partner_id', 'partner_code', 'customer_name',
+        'sales_order_id', 'sales_order_number', 'sales_order_line_id',
+        'total_kg', 'carton_count', 'carton_barcodes', 'actor', 'shipped_at'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isPositiveInt(data.id) &&
+        isNonEmptyString(data.shipment_no, 64) &&
+        isNullablePositiveInt(data, 'partner_id') &&
+        isNullableString(data, 'partner_code', 40) &&
+        isNonEmptyString(data.customer_name, 160) &&
+        isPositiveInt(data.sales_order_id) &&
+        isNonEmptyString(data.sales_order_number, 64) &&
+        isPositiveInt(data.sales_order_line_id) &&
+        isPositiveNumber(data.total_kg) &&
+        isPositiveInt(data.carton_count) &&
+        data.carton_barcodes is list && data.carton_barcodes.size() > 0 && data.carton_barcodes.size() <= 200 &&
+        isNonEmptyString(data.actor, 120) &&
+        isValidTimestampString(data.shipped_at);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Authorization directory: users may only read their own authorization status.
+    // Managed exclusively via Firebase Console or Admin SDK.
+    match /authorizedUsers/{uid} {
+      allow get: if isOwner(uid);
+      allow list, write: if false;
+    }
+
+    // 1. Sequence counters & seed state
+    match /meta/{docId} {
+      allow read: if isAuthorized() && docId == 'counters';
+      allow create: if isAuthorized() && docId == 'counters' && isValidCounters(request.resource.data);
+      allow update: if isAuthorized() && docId == 'counters' && isValidCounters(request.resource.data);
+      allow delete: if false;
+    }
+
+    // 2. Warehouses
+    match /warehouses/{code} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidWarehouse(request.resource.data, code);
+      allow update: if isAuthorized() &&
+        isValidWarehouse(request.resource.data, code) &&
+        areImmutableFieldsUnchanged(['id', 'code']);
+      allow delete: if false;
+    }
+
+    // 3. Items (SKU master data)
+    match /items/{itemId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidItem(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidItem(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'sku', 'created_at']);
+      allow delete: if false;
+    }
+
+    // 4. Recipes
+    match /recipes/{recipeId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidRecipe(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidRecipe(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'finished_item_id', 'created_at']);
+      allow delete: if false;
+    }
+
+    // 5. Packaging Rules
+    match /packaging_rules/{ruleId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidPackagingRule(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidPackagingRule(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'finished_item_id', 'packaging_item_id']);
+      allow delete: if false;
+    }
+
+    // 6. Stock Lots
+    match /stock_lots/{lotKey} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidStockLot(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidStockLot(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'item_id', 'lot_code', 'quality_grade', 'warehouse_id', 'created_at']);
+      allow delete: if false;
+    }
+
+    // 7. Stock Movements (Immutable Ledger)
+    match /stock_movements/{moveId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidStockMovement(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // 8. Work Orders
+    match /work_orders/{woId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidWorkOrder(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidWorkOrder(request.resource.data) &&
+        areImmutableFieldsUnchanged([
+          'id', 'number', 'product_item_id', 'finished_lot_code',
+          'recipe_revision', 'recipe_snapshot', 'created_by', 'created_at'
+        ]);
+      allow delete: if false;
+    }
+
+    // 9. Work Order Materials
+    match /work_order_materials/{matId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidWorkOrderMaterial(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidWorkOrderMaterial(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'work_order_id', 'raw_item_id']);
+      allow delete: if false;
+    }
+
+    // 10. Teams
+    match /teams/{teamId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidTeam(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidTeam(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'work_order_id', 'team_number', 'created_at']);
+      allow delete: if false;
+    }
+
+    // 11. Bobbins
+    match /bobbins/{barcode} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidBobbin(request.resource.data, barcode);
+      allow update: if isAuthorized() &&
+        isValidBobbin(request.resource.data, barcode) &&
+        areImmutableFieldsUnchanged([
+          'id', 'barcode', 'work_order_id', 'team_id',
+          'position_number', 'product_item_id', 'finished_lot_code', 'created_at'
+        ]);
+      allow delete: if false;
+    }
+
+    // 12. Defect Codes
+    match /defect_codes/{code} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidDefectCode(request.resource.data, code);
+      allow update: if isAuthorized() &&
+        isValidDefectCode(request.resource.data, code) &&
+        areImmutableFieldsUnchanged(['id', 'code']);
+      allow delete: if false;
+    }
+
+    // 13. Quality Sessions
+    match /quality_sessions/{sessionId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidQualitySession(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidQualitySession(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'code', 'stage', 'created_by', 'created_at']);
+      allow delete: if false;
+    }
+
+    // 14. Quality Results (Immutable Audit Log)
+    match /quality_results/{resId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidQualityResult(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // 15. Cartons
+    match /cartons/{barcode} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidCarton(request.resource.data, barcode);
+      allow update: if isAuthorized() &&
+        isValidCarton(request.resource.data, barcode) &&
+        areImmutableFieldsUnchanged([
+          'id', 'barcode', 'product_item_id', 'finished_lot_code', 'created_by', 'created_at'
+        ]);
+      allow delete: if false;
+    }
+
+    // 16. Packaging Waste (Immutable Log)
+    match /packaging_waste/{wasteId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidPackagingWaste(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // 17. Sales Orders
+    match /sales_orders/{orderId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidSalesOrder(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidSalesOrder(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'number', 'created_by', 'created_at']);
+      allow delete: if false;
+    }
+
+    // 18. Shipment Lines (Immutable Log)
+    match /shipment_lines/{shipId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidShipmentLine(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // 19. Partners (Master Data)
+    match /partners/{partnerId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidPartner(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidPartner(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'code', 'created_at']);
+      allow delete: if false;
+    }
+
+    // 20. Purchase Orders
+    match /purchase_orders/{poId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidPurchaseOrder(request.resource.data);
+      allow update: if isAuthorized() &&
+        isValidPurchaseOrder(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'number', 'partner_id', 'created_by', 'created_at']);
+      allow delete: if false;
+    }
+
+    // 21. Purchase Receipts (Immutable Voucher Ledger)
+    match /purchase_receipts/{receiptId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidPurchaseReceipt(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // 22. Warehouse Transfers (Immutable Voucher Ledger)
+    match /warehouse_transfers/{transferId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidWarehouseTransfer(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // 23. Sales Shipments (Immutable Voucher Ledger)
+    match /sales_shipments/{shipmentId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized() && isValidSalesShipment(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Default catch-all deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

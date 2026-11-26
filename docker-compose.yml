@@ -1,0 +1,11 @@
+services:
+  production-traceability:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - production_traceability_data:/var/lib/production-traceability
+    restart: unless-stopped
+
+volumes:
+  production_traceability_data:

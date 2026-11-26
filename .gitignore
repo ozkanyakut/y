@@ -1,0 +1,10 @@
+.vendor/
+.vendor2/
+outputs/
+work/
+firebase/.firebase/
+__pycache__/
+*.py[cod]
+data/*.db
+data/*.db-*
+.env
